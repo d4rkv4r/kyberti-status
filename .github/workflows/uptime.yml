@@ -1,0 +1,41 @@
+# Monitor externo de disponibilidade (fora da VM). Repositório PÚBLICO: Actions sem custo e sem limite de minutos.
+# A cada 5 min (o GitHub pode atrasar agendamentos alguns minutos). Ver README.md.
+name: uptime
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      simular_url:
+        description: "URL extra só desta execução, para simular falha (ex.: https://app.kyberti.com/api/nao-existe-teste). Vazio = normal."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+  actions: write # reativar o próprio workflow (o GitHub desliga agendamentos após 60 dias sem atividade no repo)
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checar produção
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STATUS_URL: ${{ secrets.STATUS_URL }}
+          SIMULATE_URL: ${{ inputs.simular_url }}
+        run: python3 check.py
+      - name: Manter o agendamento ativo
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/uptime.yml/enable" || true
